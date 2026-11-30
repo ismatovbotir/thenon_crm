@@ -11,6 +11,23 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Main administrator
+    |--------------------------------------------------------------------------
+    |
+    | Credentials used by `php artisan crm:create-admin` to create the main
+    | administrator (user id 1). When that user already exists, the command
+    | only replaces its password.
+    |
+    */
+
+    'admin' => [
+        'name' => env('CRM_ADMIN_NAME', 'Admin'),
+        'email' => env('CRM_ADMIN_EMAIL'),
+        'password' => env('CRM_ADMIN_PASSWORD'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Demo login helper
     |--------------------------------------------------------------------------
     |

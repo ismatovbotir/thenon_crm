@@ -25,7 +25,8 @@ Edit `.env` (see section 3), create an empty MySQL database and user, then:
 ```bash
 php artisan migrate --force
 php artisan storage:link
-php artisan crm:create-user you@company.uz --name="Your Name" --role=admin   # asks for a password
+php artisan crm:create-admin   # main admin (id 1) from CRM_ADMIN_* in .env; if id 1 exists, only its password is updated
+php artisan crm:create-user you@company.uz --name="Your Name" --role=admin   # further users, asks for a password
 php artisan optimize
 ```
 
