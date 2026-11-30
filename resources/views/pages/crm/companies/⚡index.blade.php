@@ -20,6 +20,14 @@ new #[Layout('layouts::crm')] class extends Component
 
     public ?int $editingId = null;
 
+    public string $code = '';
+
+    public string $fullName = '';
+
+    public string $inn = '';
+
+    public string $contact = '';
+
     public string $name = '';
 
     public string $notes = '';
@@ -50,14 +58,14 @@ new #[Layout('layouts::crm')] class extends Component
 
         return Company::query()
             ->withCount(['locations', 'employees', 'items'])
-            ->when(trim($this->search) !== '', fn ($query) => $query->where('name', 'like', $like))
+            ->when(trim($this->search) !== '', fn ($query) => $query->where(fn ($q) => $q->where('name', 'like', $like)->orWhere('full_name', 'like', $like)->orWhere('inn', 'like', $like)->orWhere('code', trim($this->search))))
             ->orderBy('name')
             ->paginate(15);
     }
 
     public function create(): void
     {
-        $this->reset('editingId', 'name', 'notes', 'orderDaysAhead', 'nextDayEnabled', 'nextDayFrom');
+        $this->reset('editingId', 'code', 'fullName', 'inn', 'contact', 'name', 'notes', 'orderDaysAhead', 'nextDayEnabled', 'nextDayFrom');
         $this->resetValidation();
         $this->showForm = true;
     }
@@ -68,6 +76,10 @@ new #[Layout('layouts::crm')] class extends Component
 
         $this->resetValidation();
         $this->editingId = $company->id;
+        $this->code = (string) $company->code;
+        $this->fullName = (string) $company->full_name;
+        $this->inn = (string) $company->inn;
+        $this->contact = (string) $company->contact;
         $this->name = $company->name;
         $this->notes = (string) $company->notes;
         $this->orderDaysAhead = $company->order_days_ahead;
@@ -83,7 +95,14 @@ new #[Layout('layouts::crm')] class extends Component
 
     public function save(): void
     {
+        $this->code = trim($this->code);
+        $this->inn = trim($this->inn);
+
         $data = $this->validate([
+            'code' => ['nullable', 'integer', 'min:1', Rule::unique('companies', 'code')->ignore($this->editingId)],
+            'fullName' => ['nullable', 'string', 'max:255'],
+            'inn' => ['nullable', 'string', 'max:20'],
+            'contact' => ['nullable', 'string', 'max:255'],
             'name' => ['required', 'string', 'max:255', Rule::unique('companies', 'name')->ignore($this->editingId)],
             'notes' => ['nullable', 'string', 'max:2000'],
             'orderDaysAhead' => ['required', 'integer', 'between:0,60'],
@@ -92,6 +111,10 @@ new #[Layout('layouts::crm')] class extends Component
         ]);
 
         $data = [
+            'code' => $data['code'] ?: null,
+            'full_name' => trim((string) $data['fullName']) ?: null,
+            'inn' => $data['inn'] ?: null,
+            'contact' => trim((string) $data['contact']) ?: null,
             'name' => $data['name'],
             'notes' => $data['notes'] ?: null,
             'order_days_ahead' => $data['orderDaysAhead'],
@@ -149,6 +172,15 @@ new #[Layout('layouts::crm')] class extends Component
                             <tr wire:key="company-{{ $company->id }}" class="hover:bg-navy-50/40">
                                 <td class="crm-td font-medium">
                                     <a href="{{ route('crm.companies.show', $company) }}" wire:navigate class="text-navy-800 hover:text-gold-600">{{ $company->name }}</a>
+                                    @if ($company->full_name)
+                                        <span class="block text-xs font-normal text-navy-600">{{ $company->full_name }}</span>
+                                    @endif
+                                    @if ($company->code || $company->inn)
+                                        <span class="block font-mono text-xs font-normal text-navy-600">
+                                            @if ($company->code)1C #{{ $company->code }}@endif
+                                            @if ($company->inn){{ __('crm.companies.inn') }} {{ $company->inn }}@endif
+                                        </span>
+                                    @endif
                                 </td>
                                 <td class="crm-td">{{ $company->locations_count }}</td>
                                 <td class="crm-td">{{ $company->employees_count }}</td>
@@ -182,6 +214,20 @@ new #[Layout('layouts::crm')] class extends Component
             <form wire:submit="save" class="space-y-4">
                 <x-crm.field name="name" :label="__('crm.common.name')">
                     <input id="name" type="text" wire:model="name" class="crm-input" autofocus>
+                </x-crm.field>
+                <x-crm.field name="fullName" :label="__('crm.companies.full_name')">
+                    <input id="fullName" type="text" wire:model="fullName" class="crm-input">
+                </x-crm.field>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <x-crm.field name="code" :label="__('crm.companies.code')" :hint="__('crm.companies.code_hint')">
+                        <input id="code" type="text" inputmode="numeric" wire:model="code" class="crm-input font-mono">
+                    </x-crm.field>
+                    <x-crm.field name="inn" :label="__('crm.companies.inn')">
+                        <input id="inn" type="text" inputmode="numeric" wire:model="inn" class="crm-input font-mono">
+                    </x-crm.field>
+                </div>
+                <x-crm.field name="contact" :label="__('crm.companies.contact')">
+                    <input id="contact" type="text" wire:model="contact" class="crm-input">
                 </x-crm.field>
                 <x-crm.field name="notes" :label="__('crm.common.notes')">
                     <textarea id="notes" wire:model="notes" rows="3" class="crm-input"></textarea>

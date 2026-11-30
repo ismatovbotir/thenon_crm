@@ -24,7 +24,12 @@ class OrderResource extends JsonResource
             'preview_url' => route('orders.preview', $this->resource),
             'date' => $this->order_date->toDateString(),
             'status' => $this->status->value,
-            'company' => ['id' => $this->location->company->id, 'name' => $this->location->company->name],
+            'company' => [
+                'id' => $this->location->company->id,
+                'code' => $this->location->company->code,
+                'name' => $this->location->company->name,
+                'inn' => $this->location->company->inn,
+            ],
             'location' => ['id' => $this->location->id, 'name' => $this->location->name],
             'completed_at' => $this->completed_at?->toIso8601String(),
             'delivered_at' => $this->delivered_at?->toIso8601String(),

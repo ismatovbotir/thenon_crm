@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['name', 'notes', 'order_days_ahead', 'next_day_enabled', 'next_day_from', 'is_active'])]
+#[Fillable(['code', 'name', 'full_name', 'inn', 'contact', 'notes', 'order_days_ahead', 'next_day_enabled', 'next_day_from', 'is_active'])]
 class Company extends Model
 {
     /** @use HasFactory<CompanyFactory> */
@@ -23,6 +23,7 @@ class Company extends Model
     protected function casts(): array
     {
         return [
+            'code' => 'integer',
             'is_active' => 'boolean',
             'next_day_enabled' => 'boolean',
             'order_days_ahead' => 'integer',

@@ -13,6 +13,11 @@ class TelegramClient
      */
     public ?string $lastError = null;
 
+    /**
+     * The "result" field of the most recent successful call.
+     */
+    public mixed $lastResult = null;
+
     public function isConfigured(): bool
     {
         return (bool) config('telegram.bot_token');
@@ -24,6 +29,7 @@ class TelegramClient
     public function call(string $method, array $payload = []): bool
     {
         $this->lastError = null;
+        $this->lastResult = null;
         $token = config('telegram.bot_token');
 
         if (! $token) {
@@ -43,9 +49,13 @@ class TelegramClient
         if (! $response->successful()) {
             $this->lastError = 'Telegram error '.($response->json('error_code') ?? $response->status())
                 .': '.($response->json('description') ?? mb_substr($response->body(), 0, 300));
+
+            return false;
         }
 
-        return $response->successful();
+        $this->lastResult = $response->json('result');
+
+        return true;
     }
 
     /**
@@ -68,6 +78,30 @@ class TelegramClient
             'secret_token' => $secret,
             'allowed_updates' => ['message', 'callback_query'],
         ]);
+    }
+
+    public function deleteWebhook(): bool
+    {
+        return $this->call('deleteWebhook');
+    }
+
+    /**
+     * Current webhook state as reported by Telegram, or null when the call failed (see $lastError).
+     *
+     * @return array{url: string, pending_update_count: int, last_error_date: int|null, last_error_message: string|null}|null
+     */
+    public function webhookInfo(): ?array
+    {
+        if (! $this->call('getWebhookInfo') || ! is_array($this->lastResult)) {
+            return null;
+        }
+
+        return [
+            'url' => (string) ($this->lastResult['url'] ?? ''),
+            'pending_update_count' => (int) ($this->lastResult['pending_update_count'] ?? 0),
+            'last_error_date' => isset($this->lastResult['last_error_date']) ? (int) $this->lastResult['last_error_date'] : null,
+            'last_error_message' => isset($this->lastResult['last_error_message']) ? (string) $this->lastResult['last_error_message'] : null,
+        ];
     }
 
     private function http(): PendingRequest

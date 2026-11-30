@@ -41,6 +41,28 @@ class CompanyManagementTest extends TestCase
         $this->assertDatabaseHas('companies', ['name' => 'Burger Chain', 'is_active' => true]);
     }
 
+    public function test_company_1c_fields_are_optional_and_the_code_is_unique(): void
+    {
+        Company::factory()->create(['code' => 101]);
+
+        Livewire::test('pages::crm.companies.index')
+            ->call('create')
+            ->set('name', 'Burger Chain')
+            ->set('code', '101')
+            ->call('save')
+            ->assertHasErrors('code')
+            ->set('code', ' 102 ')
+            ->set('fullName', 'OOO Burger Chain')
+            ->set('inn', '301234567')
+            ->set('contact', '+998 90 123 45 67')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('companies', [
+            'name' => 'Burger Chain', 'code' => 102, 'full_name' => 'OOO Burger Chain', 'inn' => '301234567', 'contact' => '+998 90 123 45 67',
+        ]);
+    }
+
     public function test_company_name_must_be_unique(): void
     {
         Company::factory()->create(['name' => 'Burger Chain']);

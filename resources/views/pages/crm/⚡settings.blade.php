@@ -108,6 +108,9 @@ new #[Layout('layouts::crm')] class extends Component
         <ul class="mt-3 space-y-2 font-mono text-xs text-navy-800">
             <li>GET {{ url('/api/v1/orders') }}?date=YYYY-MM-DD&amp;status=&amp;company_id=&amp;updated_since=</li>
             <li>GET {{ url('/api/v1/summary') }}?date=YYYY-MM-DD</li>
+            <li>POST {{ url('/api/v1/1c/items') }}</li>
+            <li>POST {{ url('/api/v1/1c/companies') }}</li>
+            <li>POST {{ url('/api/v1/1c/orders') }}/{uuid}</li>
         </ul>
     </section>
 </div>

@@ -16,6 +16,7 @@ return new class extends Migration
             $table->foreignId('company_id')->constrained()->cascadeOnDelete();
             $table->string('name');
             $table->string('address')->nullable();
+            $table->string('yandex_url', 500)->nullable();
             $table->foreignId('default_employee_id')->nullable()->constrained('employees')->nullOnDelete();
             $table->boolean('is_active')->default(true);
             $table->timestamps();

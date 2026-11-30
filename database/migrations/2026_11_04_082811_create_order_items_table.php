@@ -17,6 +17,8 @@ return new class extends Migration
             $table->foreignId('item_id')->constrained()->restrictOnDelete();
             $table->unsignedInteger('quantity');
             $table->decimal('price', 12, 2)->nullable();
+            $table->boolean('is_active')->default(true);
+            $table->string('comment', 500)->nullable();
             $table->timestamps();
 
             $table->unique(['order_id', 'item_id']);

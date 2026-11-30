@@ -247,27 +247,114 @@ class ApiTest extends TestCase
         $this->postJson('/api/v1/1c/orders/'.$order->uuid, ['one_c_number' => 'X'])->assertUnauthorized();
     }
 
-    public function test_1c_imports_items_by_code_and_can_switch_off_the_missing_ones(): void
+    public function test_1c_imports_items_by_code(): void
     {
-        $keep = Item::factory()->create(['code' => 'A1', 'name_ru' => 'Старое', 'unit' => 'pcs']);
-        $gone = Item::factory()->create(['code' => 'B2', 'is_active' => true]);
+        $known = Item::factory()->create([
+            'code' => '00000101', 'name_ru' => 'Старое', 'name_uz' => 'Non', 'unit' => 'pack', 'step' => 5, 'category' => 'Bread', 'is_active' => false,
+        ]);
 
         $this->postJson('/api/v1/1c/items', [
-            'full_sync' => true,
             'items' => [
-                ['code' => 'A1', 'name_ru' => 'Лепёшка', 'unit' => 'pack', 'step' => 5],
-                ['code' => 'C3', 'name_uz' => 'Non', 'category' => 'Bread'],
+                ['code' => '00000101', 'name' => 'Лепёшка', 'full_name' => 'Лепёшка замороженная 200 г', 'retail_price' => 12500],
+                ['code' => 202, 'name' => 'Булочка', 'full_name' => '', 'retail_price' => null],
             ],
-        ], $this->auth())->assertOk()->assertJsonPath('data', ['created' => 1, 'updated' => 1, 'deactivated' => 1]);
+        ], $this->auth())->assertOk()->assertJsonPath('data', ['created' => 1, 'updated' => 1]);
 
-        $this->assertSame('Лепёшка', $keep->fresh()->name_ru);
-        $this->assertSame(5, $keep->fresh()->step);
-        $this->assertFalse($gone->fresh()->is_active);
-        $created = Item::query()->where('code', 'C3')->firstOrFail();
-        $this->assertSame('Non', $created->name_ru);
-        $this->assertSame('Non', $created->name_uz);
+        $known->refresh();
+        $this->assertSame('Лепёшка', $known->name_ru);
+        $this->assertSame('Non', $known->name_uz);
+        $this->assertSame('Лепёшка замороженная 200 г', $known->full_name);
+        $this->assertEquals(12500, $known->retail_price);
+        $this->assertSame('pack', $known->unit->value);
+        $this->assertSame(5, $known->step);
+        $this->assertSame('Bread', $known->category);
+        $this->assertFalse($known->is_active);
 
+        $created = Item::query()->where('code', '202')->firstOrFail();
+        $this->assertSame('Булочка', $created->name_ru);
+        $this->assertSame('Булочка', $created->name_uz);
+        $this->assertNull($created->full_name);
+        $this->assertNull($created->retail_price);
+        $this->assertTrue($created->is_active);
+    }
+
+    public function test_1c_items_import_rejects_bad_input_and_saves_nothing(): void
+    {
         $this->postJson('/api/v1/1c/items', ['items' => [['code' => 'A1']]], $this->auth())->assertUnprocessable();
-        $this->postJson('/api/v1/1c/items', ['items' => [['code' => 'D4', 'name_ru' => 'X']]])->assertUnauthorized();
+        $this->postJson('/api/v1/1c/items', ['items' => [['name' => 'No code']]], $this->auth())->assertUnprocessable();
+        $this->postJson('/api/v1/1c/items', ['items' => [['code' => 'A1', 'name' => 'X', 'retail_price' => -1]]], $this->auth())->assertUnprocessable();
+        $this->postJson('/api/v1/1c/items', ['items' => [['code' => 'A1', 'name' => 'X'], ['code' => 'A1', 'name' => 'Y']]], $this->auth())->assertUnprocessable();
+        $this->postJson('/api/v1/1c/items', ['items' => 'nope'], $this->auth())->assertUnprocessable();
+        $this->postJson('/api/v1/1c/items', ['items' => [['code' => 'D4', 'name' => 'X']]])->assertUnauthorized();
+
+        $this->assertSame(0, Item::query()->count());
+    }
+
+    public function test_1c_imports_companies_by_code(): void
+    {
+        $known = Company::factory()->create(['code' => 101, 'name' => 'Old name', 'contact' => 'old', 'notes' => 'VIP', 'order_days_ahead' => 3]);
+        $off = Company::factory()->inactive()->create(['code' => 103]);
+
+        $this->postJson('/api/v1/1c/companies', [
+            'companies' => [
+                ['code' => 101, 'name' => 'Burger House', 'full_name' => 'OOO "Burger House"', 'inn' => '301234567', 'contact' => '+998 90 123 45 67, Ali'],
+                ['code' => 102, 'name' => 'Pizza Mia', 'full_name' => '', 'inn' => null],
+                ['code' => 103, 'name' => 'Hot Dog Point'],
+            ],
+        ], $this->auth())->assertOk()->assertJsonPath('data', ['created' => 1, 'updated' => 2]);
+
+        $known->refresh();
+        $this->assertSame('Burger House', $known->name);
+        $this->assertSame('OOO "Burger House"', $known->full_name);
+        $this->assertSame('301234567', $known->inn);
+        $this->assertSame('+998 90 123 45 67, Ali', $known->contact);
+        $this->assertSame('VIP', $known->notes);
+        $this->assertSame(3, $known->order_days_ahead);
+
+        $created = Company::query()->where('code', 102)->firstOrFail();
+        $this->assertSame('Pizza Mia', $created->name);
+        $this->assertNull($created->full_name);
+        $this->assertNull($created->inn);
+        $this->assertNull($created->contact);
+        $this->assertTrue($created->is_active);
+
+        $this->assertFalse($off->fresh()->is_active);
+    }
+
+    public function test_1c_links_a_hand_made_company_by_its_exact_name(): void
+    {
+        $manual = Company::factory()->create(['name' => 'Doner Express']);
+
+        $this->postJson('/api/v1/1c/companies', ['companies' => [['code' => 109, 'name' => 'Doner Express']]], $this->auth())
+            ->assertOk()->assertJsonPath('data', ['created' => 0, 'updated' => 1]);
+
+        $this->assertSame(109, $manual->fresh()->code);
+        $this->assertSame(1, Company::query()->count());
+    }
+
+    public function test_1c_companies_import_rejects_bad_input_and_saves_nothing(): void
+    {
+        Company::factory()->create(['code' => 101, 'name' => 'Burger House']);
+
+        $taken = [['code' => 102, 'name' => 'Pizza Mia'], ['code' => 103, 'name' => 'Burger House']];
+        $this->postJson('/api/v1/1c/companies', ['companies' => $taken], $this->auth())
+            ->assertUnprocessable()->assertJsonValidationErrors('companies.1.name');
+        $this->assertSame(1, Company::query()->count());
+
+        $this->postJson('/api/v1/1c/companies', ['companies' => [['code' => 104]]], $this->auth())->assertUnprocessable();
+        $this->postJson('/api/v1/1c/companies', ['companies' => [['name' => 'No code']]], $this->auth())->assertUnprocessable();
+        $this->postJson('/api/v1/1c/companies', ['companies' => [['code' => 'abc', 'name' => 'X']]], $this->auth())->assertUnprocessable();
+        $this->postJson('/api/v1/1c/companies', ['companies' => [['code' => 105, 'name' => 'X'], ['code' => 105, 'name' => 'Y']]], $this->auth())->assertUnprocessable();
+        $this->postJson('/api/v1/1c/companies', ['companies' => [['code' => 106, 'name' => 'X']]])->assertUnauthorized();
+    }
+
+    public function test_orders_carry_the_company_1c_code_and_inn(): void
+    {
+        $order = $this->order(OrderStatus::Accepted);
+        $order->location->company->update(['code' => 555, 'inn' => '301234567']);
+
+        $this->getJson('/api/v1/orders', $this->auth())->assertOk()
+            ->assertJsonPath('data.0.company.code', 555)
+            ->assertJsonPath('data.0.company.inn', '301234567');
     }
 }

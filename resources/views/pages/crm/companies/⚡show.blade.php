@@ -44,6 +44,16 @@ new #[Layout('layouts::crm')] class extends Component
                 {{ $company->is_active ? __('crm.common.active') : __('crm.common.inactive') }}
             </span>
         </div>
+        @if ($company->full_name)
+            <p class="mt-1 text-sm text-navy-800">{{ $company->full_name }}</p>
+        @endif
+        @if ($company->code || $company->inn || $company->contact)
+            <p class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-navy-600">
+                @if ($company->code)<span>{{ __('crm.companies.code') }}: <span class="font-mono">{{ $company->code }}</span></span>@endif
+                @if ($company->inn)<span>{{ __('crm.companies.inn') }}: <span class="font-mono">{{ $company->inn }}</span></span>@endif
+                @if ($company->contact)<span>{{ __('crm.companies.contact') }}: {{ $company->contact }}</span>@endif
+            </p>
+        @endif
         @if ($company->notes)
             <p class="mt-1 text-sm text-navy-600">{{ $company->notes }}</p>
         @endif

@@ -16,6 +16,7 @@ return new class extends Migration
             $table->string('name');
             $table->string('token', 64)->unique();
             $table->foreignId('company_id')->nullable()->constrained()->cascadeOnDelete();
+            $table->string('type', 16)->default('internal');
             $table->boolean('is_active')->default(true);
             $table->timestamp('last_seen_at')->nullable();
             $table->timestamps();

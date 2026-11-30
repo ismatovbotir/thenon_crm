@@ -17,6 +17,8 @@ return new class extends Migration
             $table->unsignedTinyInteger('weekday');
             $table->boolean('is_open')->default(true);
             $table->time('cutoff_time')->nullable();
+            $table->boolean('ends_next_day')->default(false);
+            $table->time('remind_time')->nullable();
             $table->timestamps();
 
             $table->unique(['location_id', 'weekday']);

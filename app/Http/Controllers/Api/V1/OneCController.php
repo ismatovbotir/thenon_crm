@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Enums\ItemUnit;
 use App\Enums\OrderStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\V1\OrderResource;
+use App\Models\Company;
 use App\Models\Item;
 use App\Models\Order;
 use Illuminate\Http\JsonResponse;
@@ -13,29 +13,29 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
- * Endpoints 1C calls on its own schedule: it sends the item list, fetches the orders an operator has
+ * Endpoints 1C calls on its own schedule: it sends the item and company lists, fetches the orders an operator has
  * confirmed, and answers each one with its document number and any edits. 1C always wins on conflicts.
  */
 class OneCController extends Controller
 {
     /**
-     * Create or update items by code. With full_sync, active items that are missing from the list are switched off
-     * (never deleted: old orders still refer to them).
+     * Create or update items by code. 1C sends only the code, name, full name and retail price. Its name is the
+     * Russian name; the Uzbek name starts as a copy and is then translated in the CRM, so it is never overwritten.
+     * Everything else about an item (unit, order step, category, picture, active or not) is managed in the CRM.
      */
     public function items(Request $request): JsonResponse
     {
+        $request->merge(['items' => $this->withTextCodes($request->input('items'))]);
+
         $data = $request->validate([
-            'full_sync' => ['nullable', 'boolean'],
             'items' => ['required', 'array', 'min:1', 'max:1000'],
             'items.*.code' => ['required', 'string', 'max:50', 'distinct'],
-            'items.*.name_ru' => ['nullable', 'string', 'max:255', 'required_without:items.*.name_uz'],
-            'items.*.name_uz' => ['nullable', 'string', 'max:255', 'required_without:items.*.name_ru'],
-            'items.*.unit' => ['nullable', Rule::enum(ItemUnit::class)],
-            'items.*.step' => ['nullable', 'integer', 'min:1', 'max:1000'],
-            'items.*.category' => ['nullable', 'string', 'max:255'],
-            'items.*.is_active' => ['nullable', 'boolean'],
+            'items.*.name' => ['required', 'string', 'max:255'],
+            'items.*.full_name' => ['nullable', 'string', 'max:255'],
+            'items.*.retail_price' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
         ]);
 
         $created = 0;
@@ -45,17 +45,16 @@ class OneCController extends Controller
             foreach ($data['items'] as $row) {
                 $item = Item::query()->firstOrNew(['code' => $row['code']]);
                 $isNew = ! $item->exists;
+                $name = trim($row['name']);
 
-                $item->fill(array_filter([
-                    'name_ru' => $row['name_ru'] ?? ($isNew ? ($row['name_uz'] ?? null) : null),
-                    'name_uz' => $row['name_uz'] ?? ($isNew ? ($row['name_ru'] ?? null) : null),
-                    'unit' => $row['unit'] ?? null,
-                    'step' => $row['step'] ?? null,
-                    'category' => $row['category'] ?? null,
-                ], fn ($value) => $value !== null));
+                $item->fill([
+                    'name_ru' => $name,
+                    'full_name' => $this->textOrNull($row['full_name'] ?? null),
+                    'retail_price' => $row['retail_price'] ?? null,
+                ]);
 
-                if (array_key_exists('is_active', $row) && $row['is_active'] !== null) {
-                    $item->is_active = (bool) $row['is_active'];
+                if ($isNew) {
+                    $item->name_uz = $name;
                 }
 
                 $item->save();
@@ -63,17 +62,87 @@ class OneCController extends Controller
             }
         });
 
-        $deactivated = 0;
+        Log::info('1C items import', compact('created', 'updated'));
 
-        if ($data['full_sync'] ?? false) {
-            $deactivated = Item::query()->where('is_active', true)
-                ->whereNotIn('code', collect($data['items'])->pluck('code'))
-                ->get()->each(fn (Item $item) => $item->update(['is_active' => false]))->count();
+        return response()->json(['data' => compact('created', 'updated')]);
+    }
+
+    /**
+     * 1C may send a code as a number; codes are kept as text so leading zeros survive.
+     */
+    private function withTextCodes(mixed $rows): mixed
+    {
+        if (! is_array($rows)) {
+            return $rows;
         }
 
-        Log::info('1C items import', compact('created', 'updated', 'deactivated'));
+        return array_map(function (mixed $row): mixed {
+            if (is_array($row) && is_int($row['code'] ?? null)) {
+                $row['code'] = (string) $row['code'];
+            }
 
-        return response()->json(['data' => compact('created', 'updated', 'deactivated')]);
+            return $row;
+        }, $rows);
+    }
+
+    /**
+     * Create or update companies by their 1C code. 1C sends only the code, name, full name, INN and one contact
+     * string; the last three may be empty. A company that was entered by hand (no code yet) is linked when its name
+     * matches exactly. Everything else about a company (locations, employees, ordering rules, active or not) is
+     * managed in the CRM and never touched here.
+     */
+    public function companies(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'companies' => ['required', 'array', 'min:1', 'max:1000'],
+            'companies.*.code' => ['required', 'integer', 'min:1', 'distinct'],
+            'companies.*.name' => ['required', 'string', 'max:255', 'distinct'],
+            'companies.*.full_name' => ['nullable', 'string', 'max:255'],
+            'companies.*.inn' => ['nullable', 'string', 'max:20'],
+            'companies.*.contact' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $created = 0;
+        $updated = 0;
+
+        DB::transaction(function () use ($data, &$created, &$updated): void {
+            foreach ($data['companies'] as $index => $row) {
+                $name = trim($row['name']);
+
+                $company = Company::query()->where('code', $row['code'])->first()
+                    ?? Company::query()->whereNull('code')->where('name', $name)->first()
+                    ?? new Company;
+
+                if (Company::query()->where('name', $name)->whereKeyNot($company->id ?? 0)->exists()) {
+                    throw ValidationException::withMessages([
+                        "companies.{$index}.name" => "Another company is already named \"{$name}\".",
+                    ]);
+                }
+
+                $isNew = ! $company->exists;
+
+                $company->fill([
+                    'code' => $row['code'],
+                    'name' => $name,
+                    'full_name' => $this->textOrNull($row['full_name'] ?? null),
+                    'inn' => $this->textOrNull($row['inn'] ?? null),
+                    'contact' => $this->textOrNull($row['contact'] ?? null),
+                ])->save();
+
+                $isNew ? $created++ : $updated++;
+            }
+        });
+
+        Log::info('1C companies import', compact('created', 'updated'));
+
+        return response()->json(['data' => compact('created', 'updated')]);
+    }
+
+    private function textOrNull(?string $value): ?string
+    {
+        $value = trim((string) $value);
+
+        return $value === '' ? null : $value;
     }
 
     /**

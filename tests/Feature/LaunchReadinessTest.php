@@ -43,6 +43,7 @@ class LaunchReadinessTest extends TestCase
 
     public function test_seeder_never_creates_demo_accounts_in_production(): void
     {
+        config(['crm.admin' => ['name' => 'Admin', 'email' => null, 'password' => null]]);
         $this->app['env'] = 'production';
 
         (new DatabaseSeeder)->run();
@@ -52,9 +53,36 @@ class LaunchReadinessTest extends TestCase
 
     public function test_demo_accounts_are_still_seeded_outside_production(): void
     {
+        config(['crm.admin' => ['name' => 'Admin', 'email' => null, 'password' => null]]);
+
         $this->seed(DatabaseSeeder::class);
 
         $this->assertGreaterThan(0, User::query()->count());
+    }
+
+    public function test_seeder_creates_the_main_admin_from_env_as_user_one(): void
+    {
+        config(['crm.admin' => ['name' => 'Boss', 'email' => 'admin@thenon.uz', 'password' => 'a-long-secret-1']]);
+
+        $this->seed(DatabaseSeeder::class);
+
+        $admin = User::query()->findOrFail(1);
+        $this->assertSame('admin@thenon.uz', $admin->email);
+        $this->assertSame('Boss', $admin->name);
+        $this->assertSame(UserRole::Admin, $admin->role);
+        $this->assertTrue(password_verify('a-long-secret-1', $admin->password));
+        $this->assertSame(1, User::query()->where('email', 'admin@thenon.uz')->count());
+        $this->assertTrue(User::query()->where('email', 'operator@thenon.uz')->exists());
+    }
+
+    public function test_seeder_creates_only_the_env_admin_in_production(): void
+    {
+        config(['crm.admin' => ['name' => 'Boss', 'email' => 'boss@thenon.uz', 'password' => 'a-long-secret-1']]);
+        $this->app['env'] = 'production';
+
+        (new DatabaseSeeder)->run();
+
+        $this->assertSame(['boss@thenon.uz'], User::query()->pluck('email')->all());
     }
 
     public function test_demo_login_hint_is_off_by_default_in_the_env_example(): void

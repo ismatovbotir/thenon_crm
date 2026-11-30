@@ -31,6 +31,10 @@ new #[Layout('layouts::crm')] class extends Component
 
     public string $nameRu = '';
 
+    public string $fullName = '';
+
+    public string $retailPrice = '';
+
     public string $unit = 'pcs';
 
     public int|string $step = 1;
@@ -75,7 +79,7 @@ new #[Layout('layouts::crm')] class extends Component
 
     public function create(): void
     {
-        $this->reset('editingId', 'code', 'nameUz', 'nameRu', 'category', 'image', 'currentImage', 'removeImage');
+        $this->reset('editingId', 'code', 'nameUz', 'nameRu', 'fullName', 'retailPrice', 'category', 'image', 'currentImage', 'removeImage');
         $this->unit = ItemUnit::Pcs->value;
         $this->step = 1;
         $this->resetValidation();
@@ -92,6 +96,8 @@ new #[Layout('layouts::crm')] class extends Component
         $this->code = $item->code;
         $this->nameUz = $item->name_uz;
         $this->nameRu = $item->name_ru;
+        $this->fullName = (string) $item->full_name;
+        $this->retailPrice = $item->retail_price !== null ? (string) (float) $item->retail_price : '';
         $this->unit = $item->unit->value;
         $this->step = $item->step;
         $this->category = (string) $item->category;
@@ -112,6 +118,8 @@ new #[Layout('layouts::crm')] class extends Component
             'code' => ['required', 'string', 'max:50', Rule::unique('items', 'code')->ignore($this->editingId)],
             'nameUz' => ['required', 'string', 'max:255'],
             'nameRu' => ['required', 'string', 'max:255'],
+            'fullName' => ['nullable', 'string', 'max:255'],
+            'retailPrice' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
             'unit' => ['required', Rule::enum(ItemUnit::class)],
             'step' => ['required', 'integer', 'min:1', 'max:100000'],
             'category' => ['nullable', 'string', 'max:100'],
@@ -120,6 +128,8 @@ new #[Layout('layouts::crm')] class extends Component
             'code' => __('crm.items.code'),
             'nameUz' => __('crm.items.name_uz'),
             'nameRu' => __('crm.items.name_ru'),
+            'fullName' => __('crm.items.full_name'),
+            'retailPrice' => __('crm.items.retail_price'),
             'step' => __('crm.items.step'),
         ]);
 
@@ -127,6 +137,8 @@ new #[Layout('layouts::crm')] class extends Component
             'code' => $data['code'],
             'name_uz' => $data['nameUz'],
             'name_ru' => $data['nameRu'],
+            'full_name' => trim((string) $data['fullName']) ?: null,
+            'retail_price' => ($data['retailPrice'] ?? '') === '' ? null : $data['retailPrice'],
             'unit' => $data['unit'],
             'step' => (int) $data['step'],
             'category' => $data['category'] ?: null,
@@ -186,6 +198,7 @@ new #[Layout('layouts::crm')] class extends Component
                             <th class="crm-th">{{ __('crm.items.image') }}</th>
                             <th class="crm-th">{{ __('crm.items.code') }}</th>
                             <th class="crm-th">{{ __('crm.common.name') }}</th>
+                            <th class="crm-th">{{ __('crm.items.retail_price') }}</th>
                             <th class="crm-th">{{ __('crm.items.category') }}</th>
                             <th class="crm-th">{{ __('crm.items.unit') }}</th>
                             <th class="crm-th">{{ __('crm.items.step') }}</th>
@@ -209,7 +222,11 @@ new #[Layout('layouts::crm')] class extends Component
                                 <td class="crm-td">
                                     <p class="font-medium">{{ $item->name_ru }}</p>
                                     <p class="text-xs text-navy-600">{{ $item->name_uz }}</p>
+                                    @if ($item->full_name)
+                                        <p class="text-xs text-navy-600">{{ $item->full_name }}</p>
+                                    @endif
                                 </td>
+                                <td class="crm-td whitespace-nowrap">{{ $item->retail_price !== null ? \App\Support\Money::format($item->retail_price) : __('crm.common.none') }}</td>
                                 <td class="crm-td">{{ $item->category ?: __('crm.common.none') }}</td>
                                 <td class="crm-td">{{ $item->unit->label() }}</td>
                                 <td class="crm-td">×{{ $item->step }}</td>
@@ -250,6 +267,12 @@ new #[Layout('layouts::crm')] class extends Component
                         <input id="nameUz" type="text" wire:model="nameUz" class="crm-input">
                     </x-crm.field>
                 </div>
+                <x-crm.field name="fullName" :label="__('crm.items.full_name')">
+                    <input id="fullName" type="text" wire:model="fullName" class="crm-input">
+                </x-crm.field>
+                <x-crm.field name="retailPrice" :label="__('crm.items.retail_price')" :hint="__('crm.items.retail_price_hint')">
+                    <input id="retailPrice" type="number" min="0" step="0.01" wire:model="retailPrice" class="crm-input">
+                </x-crm.field>
                 <div class="grid gap-4 sm:grid-cols-3">
                     <x-crm.field name="unit" :label="__('crm.items.unit')">
                         <select id="unit" wire:model="unit" class="crm-input">

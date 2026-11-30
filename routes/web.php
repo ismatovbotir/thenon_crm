@@ -39,6 +39,7 @@ Route::prefix('crm')->name('crm.')->group(function () {
         Route::livewire('reports/missing', 'pages::crm.reports.missing')->name('reports.missing');
         Route::get('reports/export', ReportExportController::class)->name('reports.export');
         Route::livewire('settings', 'pages::crm.settings')->name('settings');
+        Route::livewire('settings/telegram', 'pages::crm.settings.telegram')->name('settings.telegram');
         Route::livewire('system', 'pages::crm.system')->name('system');
         Route::livewire('tv', 'pages::crm.tv')->name('tv');
         Route::get('orders/print', [OrderPrintController::class, 'bulk'])->name('orders.print.bulk');

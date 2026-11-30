@@ -9,5 +9,6 @@ Route::prefix('v1')->name('api.v1.')->middleware(['api.token', 'throttle:120,1']
     Route::get('summary', [OrderController::class, 'summary'])->name('summary');
 
     Route::post('1c/items', [OneCController::class, 'items'])->name('1c.items');
+    Route::post('1c/companies', [OneCController::class, 'companies'])->name('1c.companies');
     Route::post('1c/orders/{order:uuid}', [OneCController::class, 'order'])->name('1c.order');
 });

@@ -16,6 +16,8 @@ return new class extends Migration
             $table->string('code')->unique();
             $table->string('name_uz');
             $table->string('name_ru');
+            $table->string('full_name')->nullable();
+            $table->decimal('retail_price', 12, 2)->nullable();
             $table->string('image_path')->nullable();
             $table->string('unit', 10)->default('pcs');
             $table->unsignedInteger('step')->default(1);

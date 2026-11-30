@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
-#[Fillable(['code', 'name_uz', 'name_ru', 'image_path', 'unit', 'step', 'category', 'is_active'])]
+#[Fillable(['code', 'name_uz', 'name_ru', 'full_name', 'retail_price', 'image_path', 'unit', 'step', 'category', 'is_active'])]
 class Item extends Model
 {
     /** @use HasFactory<ItemFactory> */
@@ -76,7 +76,8 @@ class Item extends Model
         $query->where(fn (Builder $q) => $q
             ->where('code', 'like', $like)
             ->orWhere('name_uz', 'like', $like)
-            ->orWhere('name_ru', 'like', $like));
+            ->orWhere('name_ru', 'like', $like)
+            ->orWhere('full_name', 'like', $like));
     }
 
     /**
