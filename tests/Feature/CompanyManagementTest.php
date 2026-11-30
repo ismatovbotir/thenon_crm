@@ -275,6 +275,47 @@ class CompanyManagementTest extends TestCase
         $this->assertNull($company->items()->first()->pivot->price);
     }
 
+    public function test_retail_price_is_only_a_reference_until_it_is_accepted_for_the_company(): void
+    {
+        $company = Company::factory()->create();
+        $item = Item::factory()->create(['retail_price' => 2500]);
+        $company->items()->attach($item);
+
+        $component = Livewire::test('crm.company-items', ['companyId' => $company->id])
+            ->assertSet('prices.'.$item->id, '')
+            ->assertSee(__('crm.items.accept_retail'));
+
+        $this->assertNull($company->items()->first()->pivot->price);
+
+        $component->call('acceptRetailPrice', $item->id)->assertSet('prices.'.$item->id, '2500');
+        $this->assertEquals('2500.00', $company->items()->first()->pivot->price);
+
+        $component->set('prices.'.$item->id, '2300')->call('savePrice', $item->id)->assertHasNoErrors();
+        $this->assertEquals('2300.00', $company->items()->first()->pivot->price);
+    }
+
+    public function test_accepting_all_retail_prices_keeps_the_prices_already_set(): void
+    {
+        $company = Company::factory()->create();
+        $own = Item::factory()->create(['retail_price' => 2500]);
+        $empty = Item::factory()->create(['retail_price' => 4000]);
+        $noRetail = Item::factory()->create(['retail_price' => null]);
+        $company->items()->attach([$own->id => ['price' => 2000], $empty->id => ['price' => null], $noRetail->id => ['price' => null]]);
+
+        $other = Company::factory()->create();
+        $other->items()->attach($empty);
+
+        Livewire::test('crm.company-items', ['companyId' => $company->id])
+            ->call('acceptRetailPrices')
+            ->assertSet('prices.'.$empty->id, '4000');
+
+        $prices = $company->items()->get()->mapWithKeys(fn (Item $item) => [$item->id => $item->pivot->price]);
+        $this->assertEquals('2000.00', $prices[$own->id]);
+        $this->assertEquals('4000.00', $prices[$empty->id]);
+        $this->assertNull($prices[$noRetail->id]);
+        $this->assertNull($other->items()->first()->pivot->price);
+    }
+
     public function test_company_item_can_be_removed(): void
     {
         $company = Company::factory()->create();

@@ -1,0 +1,118 @@
+<?php
+
+return [
+    'methods_text' => 'Parametrlar hamda so‘rov va javob namunalarini ko‘rish uchun metodni bosing.',
+    'swagger' => [
+        'text' => 'Shu hujjat Swagger formatida. Sahifa faqat CRM ga kirgan administratorga ochiladi. 1C dasturchisiga yuklab olingan OpenAPI faylini bering: unda token yo‘q.',
+        'open' => 'Swagger ni ochish',
+        'download' => 'OpenAPI faylini yuklab olish',
+    ],
+    'auth' => [
+        'title' => 'Token orqali avtorizatsiya',
+        'text' => 'API ning barcha metodlari yopiq. Har bir so‘rov Authorization sarlavhasida tokenni yuborishi kerak.',
+        'steps' => [
+            'Yuqoridagi blokda token yarating va uni darhol nusxalang: u faqat bir marta ko‘rsatiladi.',
+            '1C da tokenni almashinuv sozlamalarida saqlang (ishlov berish kodida emas).',
+            'API ga har bir HTTP so‘rovda Authorization sarlavhasini qo‘shing: «Bearer», bo‘sh joy va token.',
+        ],
+        'headers' => 'Har bir so‘rov sarlavhalari',
+        'example' => 'So‘rov namunasi',
+        'notes' => [
+            'Token faqat sarlavhada yuboriladi. So‘rov manzilida (?token=…) va so‘rov tanasida u qabul qilinmaydi.',
+            'Faqat https dan foydalaning, aks holda tokenni tutib olish mumkin.',
+            'Har bir tizim (1C, tashqi CRM) uchun alohida token yarating: shunda birini bekor qilganda qolganlari ishlayveradi.',
+            'Token bekor qilingan yoki noto‘g‘ri bo‘lsa, API 401 kodi bilan javob beradi.',
+            'Cheklov — daqiqasiga 120 ta so‘rov. Oshib ketsa, API 429 kodi bilan javob beradi.',
+        ],
+    ],
+    'labels' => [
+        'query' => 'Manzil parametrlari (query)',
+        'body' => 'So‘rov maydonlari (JSON)',
+        'field' => 'Maydon',
+        'type' => 'Turi',
+        'required' => 'Majburiy',
+        'description' => 'Tavsif',
+        'yes' => 'Ha',
+        'no' => 'Yo‘q',
+        'request' => 'So‘rov namunasi',
+        'response' => 'Javob namunasi (200)',
+    ],
+    'params' => [
+        'orders' => [
+            'date' => 'Bitta sanadagi buyurtmalar, format YYYY-OO-KK.',
+            'from' => 'Buyurtma sanasi bo‘yicha davr boshi, YYYY-OO-KK.',
+            'to' => 'Buyurtma sanasi bo‘yicha davr oxiri, YYYY-OO-KK. from dan oldin bo‘lmasligi kerak.',
+            'status' => 'Holat: completed, accepted, done, sent, delivered. Parametrsiz qoralamalardan (draft) tashqari hammasi beriladi.',
+            'company_id' => 'CRM dagi kompaniya ID si (javobdagi company.id maydoni).',
+            'location_id' => 'CRM dagi filial ID si (javobdagi location.id maydoni).',
+            'updated_since' => 'Faqat shu sana va vaqtdan boshlab o‘zgargan buyurtmalar, masalan 2026-12-01T08:00:00+05:00.',
+            'pending_1c' => '1 — faqat operator qabul qilgan (accepted) va 1C hali javob bermagan buyurtmalar.',
+            'per_page' => 'Sahifadagi buyurtmalar soni, 1 dan 200 gacha. Standart qiymat 100.',
+            'page' => 'Sahifa raqami. Sahifalar soni meta.last_page da ko‘rsatilgan.',
+        ],
+        'summary' => [
+            'date' => 'Bitta sana bo‘yicha jamlanma, YYYY-OO-KK. Parametrsiz — bugun uchun.',
+            'from' => 'Davr boshi, YYYY-OO-KK.',
+            'to' => 'Davr oxiri, YYYY-OO-KK. from dan oldin bo‘lmasligi kerak.',
+            'company_id' => 'Faqat bitta kompaniya bo‘yicha (CRM dagi kompaniya ID si).',
+        ],
+        'items' => [
+            'items' => 'Mahsulotlar ro‘yxati, bitta so‘rovda 1 dan 1000 tagacha.',
+            'items[].code' => '1C dagi mahsulot kodi, 50 belgigacha. Mahsulot shu kod bo‘yicha qidiriladi. Boshidagi nollar saqlanadi.',
+            'items[].name' => 'Mahsulot nomi. Ruscha nom sifatida yoziladi.',
+            'items[].full_name' => 'To‘liq nomi. Bo‘sh bo‘lishi mumkin.',
+            'items[].retail_price' => 'Chakana narx, 0 dan boshlab son. Bo‘sh bo‘lishi mumkin.',
+        ],
+        'companies' => [
+            'companies' => 'Kompaniyalar ro‘yxati, bitta so‘rovda 1 dan 1000 tagacha.',
+            'companies[].code' => '1C dagi kontragent kodi, butun son. Kompaniya shu kod bo‘yicha qidiriladi.',
+            'companies[].name' => 'Nomi. Kompaniyalar orasida takrorlanmasligi kerak.',
+            'companies[].full_name' => 'To‘liq nomi. Bo‘sh bo‘lishi mumkin.',
+            'companies[].inn' => 'INN (STIR), 20 belgigacha. Bo‘sh bo‘lishi mumkin.',
+            'companies[].contact' => 'Kontakt bitta satrda (telefon, ism), 255 belgigacha. Bo‘sh bo‘lishi mumkin.',
+        ],
+        'order' => [
+            'uuid' => 'Manzilda: buyurtmalar ro‘yxatidagi buyurtmaning uuid maydoni.',
+            'one_c_number' => '1C dagi hujjat raqami, 50 belgigacha.',
+            'lines' => 'Buyurtmaning barcha qatorlari 1C dagi holatida. Yuborilmasa, qatorlar o‘zgarmaydi.',
+            'lines[].item_code' => '1C dagi mahsulot kodi. Mahsulot CRM da mavjud bo‘lishi kerak.',
+            'lines[].quantity' => 'Miqdor, 1 dan boshlab butun son.',
+            'lines[].price' => 'Birlik narxi. Yuborilmasa, qator narxi o‘zgarmaydi.',
+            'lines[].is_active' => 'false — qator bekor qilingan. Standart qiymat true.',
+            'lines[].comment' => 'Qatorga izoh, 500 belgigacha.',
+        ],
+    ],
+    'notes' => [
+        'orders' => [
+            '1C ning odatiy sikli: pending_1c=1 bilan buyurtmalarni so‘rash, hujjatlarni yaratish, so‘ng har bir buyurtma bo‘yicha hujjat raqami bilan javob yuborish.',
+            'company.code maydoni — 1C dagi kontragent kodi, lines[].item_code — 1C dagi mahsulot kodi.',
+        ],
+        'items' => [
+            'Yangi mahsulot faol holda, dona birligi va 1 qadam bilan yaratiladi. O‘zbekcha nom avval name dan nusxalanadi, keyin CRM da tarjima qilinadi va 1C uni boshqa o‘zgartirmaydi.',
+            'Bo‘sh full_name yoki retail_price CRM dagi qiymatni tozalaydi.',
+            'So‘rov to‘liq saqlanadi yoki umuman saqlanmaydi: bitta qatorda xato bo‘lsa, API 422 kodi bilan javob beradi va hech narsa yozilmaydi.',
+        ],
+        'companies' => [
+            'CRM da kodsiz va nomi aynan bir xil kompaniya bo‘lsa, u yangidan yaratilmaydi, shu kodga bog‘lanadi.',
+            'Nom boshqa kompaniyada band bo‘lsa, API 422 kodi bilan javob beradi va hech narsa yozilmaydi.',
+            'Bo‘sh full_name, inn yoki contact CRM dagi qiymatni tozalaydi.',
+        ],
+        'order' => [
+            'Yuborilgan lines ro‘yxatida bo‘lmagan qatorlar o‘chiriladi (yo‘q qilinmaydi, nofaol bo‘ladi).',
+            'Bir xil ma’lumot bilan takroriy so‘rov hech narsani o‘zgartirmaydi, shuning uchun uni takrorlash xavfsiz.',
+            'Qoralamaga (draft) javob berib bo‘lmaydi: API 422 kodi bilan javob beradi.',
+        ],
+    ],
+    'errors' => [
+        'title' => 'Xatolar',
+        'text' => 'Xato bo‘lganda API message maydoniga ega JSON qaytaradi. 422 kodi uchun qo‘shimcha ravishda har bir maydon bo‘yicha xatolar bilan errors maydoni qaytariladi.',
+        'codes' => [
+            '401' => 'Token yuborilmagan, noto‘g‘ri yoki bekor qilingan.',
+            '404' => 'Bunday uuid li buyurtma topilmadi.',
+            '422' => 'Ma’lumotlar tekshiruvdan o‘tmadi. Hech narsa saqlanmadi.',
+            '429' => 'So‘rovlar juda ko‘p. Bir daqiqadan so‘ng takrorlang.',
+            '500' => 'Server tomonidagi xato. So‘rovni keyinroq takrorlang.',
+        ],
+        'example' => 'Xatoli javob namunasi (422)',
+    ],
+];

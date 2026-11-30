@@ -3,6 +3,7 @@
 use App\Services\CatalogCache;
 use App\Models\Company;
 use App\Models\Item;
+use App\Support\Money;
 use Illuminate\Database\Eloquent\Collection;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
@@ -91,6 +92,47 @@ new class extends Component
         app(CatalogCache::class)->flush();
     }
 
+    /**
+     * Take the 1C retail price as this company's price for one item. The retail price is only a reference:
+     * nothing is charged at it until it is accepted here or a different price is typed in.
+     */
+    public function acceptRetailPrice(int $itemId): void
+    {
+        $item = $this->company()->items()->whereKey($itemId)->first();
+
+        if ($item === null || $item->retail_price === null) {
+            return;
+        }
+
+        $this->company()->items()->updateExistingPivot($itemId, ['price' => $item->retail_price]);
+        app(CatalogCache::class)->flush();
+
+        $this->resetValidation('prices.'.$itemId);
+        unset($this->assigned);
+        $this->loadPrices();
+    }
+
+    /**
+     * Accept the retail price for every assigned item that has no company price yet. Prices already set are kept.
+     */
+    public function acceptRetailPrices(): void
+    {
+        $company = $this->company();
+
+        $company->items()->wherePivotNull('price')->whereNotNull('items.retail_price')->get()
+            ->each(fn (Item $item) => $company->items()->updateExistingPivot($item->id, ['price' => $item->retail_price]));
+
+        app(CatalogCache::class)->flush();
+
+        unset($this->assigned);
+        $this->loadPrices();
+    }
+
+    public function withoutPriceCount(): int
+    {
+        return $this->assigned->filter(fn (Item $item) => $item->pivot->price === null && $item->retail_price !== null)->count();
+    }
+
     public function remove(int $itemId): void
     {
         $this->company()->items()->detach($itemId);
@@ -104,9 +146,16 @@ new class extends Component
 <div class="grid gap-6 lg:grid-cols-5">
     {{-- Assigned items --}}
     <section class="crm-card overflow-hidden lg:col-span-3">
-        <h3 class="border-b border-navy-100 px-5 py-4 font-semibold text-navy-800">
-            {{ __('crm.items.assigned') }} <span class="text-navy-600">({{ $this->assigned->count() }})</span>
-        </h3>
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-navy-100 px-5 py-4">
+            <h3 class="font-semibold text-navy-800">
+                {{ __('crm.items.assigned') }} <span class="text-navy-600">({{ $this->assigned->count() }})</span>
+            </h3>
+            @if ($this->withoutPriceCount() > 0)
+                <x-crm.confirm action="acceptRetailPrices" :message="__('crm.items.accept_retail_all_confirm', ['count' => $this->withoutPriceCount()])" class="crm-btn-secondary">
+                    {{ __('crm.items.accept_retail_all') }}
+                </x-crm.confirm>
+            @endif
+        </div>
 
         @if ($this->assigned->isEmpty())
             <p class="p-8 text-center text-sm text-navy-600">{{ __('crm.items.assigned_empty') }}</p>
@@ -117,6 +166,14 @@ new class extends Component
                         <div class="min-w-0 flex-1">
                             <p class="truncate font-medium text-navy-800">{{ $item->name }}</p>
                             <p class="text-xs text-navy-600">{{ $item->code }} · {{ $item->unit->label() }} · ×{{ $item->step }}</p>
+                            @if ($item->retail_price !== null)
+                                <p class="mt-1 flex flex-wrap items-center gap-2 text-xs text-navy-600">
+                                    <span>{{ __('crm.items.retail_price') }}: <span class="font-medium text-navy-800">{{ Money::format($item->retail_price) }}</span></span>
+                                    @if ($item->pivot->price === null || (float) $item->pivot->price !== (float) $item->retail_price)
+                                        <button type="button" wire:click="acceptRetailPrice({{ $item->id }})" class="font-semibold text-gold-600 hover:text-gold-700">{{ __('crm.items.accept_retail') }}</button>
+                                    @endif
+                                </p>
+                            @endif
                         </div>
                         <div class="w-32">
                             <input type="text" inputmode="decimal" wire:model="prices.{{ $item->id }}" wire:change="savePrice({{ $item->id }})"

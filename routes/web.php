@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ApiDocsController;
 use App\Http\Controllers\DevTelegramController;
 use App\Http\Controllers\EmployeeAppController;
 use App\Http\Controllers\ItemImageController;
@@ -40,6 +41,8 @@ Route::prefix('crm')->name('crm.')->group(function () {
         Route::get('reports/export', ReportExportController::class)->name('reports.export');
         Route::livewire('settings', 'pages::crm.settings')->name('settings');
         Route::livewire('settings/telegram', 'pages::crm.settings.telegram')->name('settings.telegram');
+        Route::get('settings/api-docs', [ApiDocsController::class, 'show'])->name('settings.api-docs');
+        Route::get('settings/api-docs/openapi.yaml', [ApiDocsController::class, 'spec'])->name('settings.api-docs.spec');
         Route::livewire('system', 'pages::crm.system')->name('system');
         Route::livewire('tv', 'pages::crm.tv')->name('tv');
         Route::get('orders/print', [OrderPrintController::class, 'bulk'])->name('orders.print.bulk');

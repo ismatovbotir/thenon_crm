@@ -11,7 +11,9 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
+use Symfony\Component\Yaml\Yaml;
 use Tests\TestCase;
 
 class ApiTest extends TestCase
@@ -151,6 +153,27 @@ class ApiTest extends TestCase
         $this->get(route('crm.settings'))->assertOk();
     }
 
+    public function test_settings_page_documents_every_api_method_and_the_token_header(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+
+        foreach (['ru', 'uz'] as $locale) {
+            app()->setLocale($locale);
+
+            $page = $this->withSession(['locale' => $locale])->get(route('crm.settings'))->assertOk()
+                ->assertSee(__('api_docs.auth.title'))
+                ->assertSee('Authorization: Bearer thenon_')
+                ->assertSee(__('api_docs.errors.title'))
+                ->assertDontSee('api_docs.')
+                ->assertDontSee('crm.settings.endpoint')
+                ->assertSee(__('crm.settings.endpoint_companies'));
+
+            foreach (['orders', 'summary', '1c/items', '1c/companies', '1c/orders/{uuid}'] as $path) {
+                $page->assertSee(url('/api/v1/'.$path));
+            }
+        }
+    }
+
     public function test_admin_creates_and_revokes_a_token_that_is_shown_once(): void
     {
         $this->actingAs(User::factory()->admin()->create());
@@ -245,6 +268,58 @@ class ApiTest extends TestCase
         $this->postJson('/api/v1/1c/orders/'.$order->uuid, [], $this->auth())->assertUnprocessable();
         $this->postJson('/api/v1/1c/orders/'.$order->uuid, ['one_c_number' => 'X', 'lines' => [['item_code' => 'missing', 'quantity' => 1]]], $this->auth())->assertUnprocessable();
         $this->postJson('/api/v1/1c/orders/'.$order->uuid, ['one_c_number' => 'X'])->assertUnauthorized();
+    }
+
+    public function test_swagger_page_and_openapi_file_are_only_for_signed_in_admins(): void
+    {
+        $this->get(route('crm.settings.api-docs'))->assertRedirect(route('crm.login'));
+        $this->get(route('crm.settings.api-docs.spec'))->assertRedirect(route('crm.login'));
+        $this->get('/api/docs')->assertNotFound();
+
+        $this->actingAs(User::factory()->create());
+        $this->get(route('crm.settings.api-docs'))->assertForbidden();
+        $this->get(route('crm.settings.api-docs.spec'))->assertForbidden();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->get(route('crm.settings.api-docs'))->assertOk()
+            ->assertSee(route('crm.settings.api-docs.spec'), false)
+            ->assertSee('noindex', false);
+
+        $response = $this->get(route('crm.settings.api-docs.spec'))->assertOk();
+        $this->assertStringContainsString('yaml', (string) $response->headers->get('Content-Type'));
+
+        $this->get(route('crm.settings'))->assertOk()->assertSee(route('crm.settings.api-docs'));
+    }
+
+    public function test_openapi_file_describes_exactly_the_api_routes(): void
+    {
+        $spec = Yaml::parseFile(resource_path('api/openapi.yaml'));
+
+        $documented = [];
+
+        foreach ($spec['paths'] as $path => $methods) {
+            foreach (array_keys($methods) as $method) {
+                $documented[] = strtoupper($method).' '.$spec['servers'][0]['url'].$path;
+            }
+        }
+
+        $routes = collect(Route::getRoutes()->getRoutes())
+            ->filter(fn ($route) => str_starts_with((string) $route->getName(), 'api.v1.'))
+            ->map(fn ($route) => $route->methods()[0].' /'.str_replace(
+                array_map(fn ($parameter) => '{'.$parameter.'}', array_keys($route->bindingFields())),
+                array_map(fn ($field) => '{'.$field.'}', $route->bindingFields()),
+                $route->uri(),
+            ))
+            ->all();
+
+        sort($documented);
+        sort($routes);
+
+        $this->assertSame($routes, $documented);
+        $this->assertSame(['bearerAuth' => []], $spec['security'][0]);
+        $this->assertSame('bearer', $spec['components']['securitySchemes']['bearerAuth']['scheme']);
+        $this->assertSame(['code', 'name', 'full_name', 'retail_price'], array_keys($spec['components']['schemas']['ItemInput']['properties']));
+        $this->assertSame(['code', 'name', 'full_name', 'inn', 'contact'], array_keys($spec['components']['schemas']['CompanyInput']['properties']));
     }
 
     public function test_1c_imports_items_by_code(): void

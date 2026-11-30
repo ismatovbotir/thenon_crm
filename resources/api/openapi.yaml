@@ -1,0 +1,373 @@
+openapi: 3.0.3
+info:
+  title: THE NON — API для 1С и CRM
+  version: 1.0.0
+  description: |
+    API системы заказов THE NON для обмена с 1С и сторонними CRM.
+
+    **Авторизация.** Все методы закрыты. Создайте токен в CRM (Настройки → 1С и API) и передавайте его
+    в каждом запросе в заголовке `Authorization: Bearer <токен>`. В адресе запроса и в теле запроса токен
+    не принимается. Используйте только https.
+
+    **Формат.** Запросы и ответы в JSON (`Content-Type: application/json`, `Accept: application/json`).
+
+    **Лимит.** 120 запросов в минуту; при превышении — код 429.
+
+    **Обычный цикл 1С.**
+    1. Отправить товары (`POST /1c/items`) и компании (`POST /1c/companies`).
+    2. Запросить заказы, ожидающие 1С (`GET /orders?pending_1c=1`).
+    3. По каждому заказу отправить номер документа 1С (`POST /1c/orders/{uuid}`).
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: Заказы
+    description: Чтение заказов и сводки
+  - name: 1С
+    description: Методы, которые вызывает 1С
+paths:
+  /orders:
+    get:
+      tags: [Заказы]
+      summary: Список заказов
+      description: Заказы со строками. Черновики не выдаются, если явно не запросить `status=draft`.
+      operationId: listOrders
+      parameters:
+        - { name: date, in: query, description: 'Заказы на одну дату', schema: { type: string, format: date } }
+        - { name: from, in: query, description: 'Начало периода по дате заказа', schema: { type: string, format: date } }
+        - { name: to, in: query, description: 'Конец периода по дате заказа, не раньше from', schema: { type: string, format: date } }
+        - name: status
+          in: query
+          description: Статус заказа. Без параметра выдаются все, кроме черновиков.
+          schema: { $ref: '#/components/schemas/OrderStatus' }
+        - { name: company_id, in: query, description: 'ID компании в CRM (company.id в ответе)', schema: { type: integer } }
+        - { name: location_id, in: query, description: 'ID локации в CRM (location.id в ответе)', schema: { type: integer } }
+        - name: updated_since
+          in: query
+          description: Только заказы, изменённые начиная с этой даты и времени
+          schema: { type: string, format: date-time }
+        - name: pending_1c
+          in: query
+          description: '`1` — только принятые оператором заказы (accepted), на которые 1С ещё не ответила'
+          schema: { type: boolean }
+        - { name: per_page, in: query, description: 'Заказов на страницу', schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
+        - { name: page, in: query, description: 'Номер страницы', schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        '200':
+          description: Страница заказов
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Order' }
+                  links:
+                    type: object
+                    properties:
+                      first: { type: string, nullable: true }
+                      last: { type: string, nullable: true }
+                      prev: { type: string, nullable: true }
+                      next: { type: string, nullable: true }
+                  meta:
+                    type: object
+                    properties:
+                      current_page: { type: integer, example: 1 }
+                      last_page: { type: integer, example: 1 }
+                      per_page: { type: integer, example: 100 }
+                      total: { type: integer, example: 1 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /summary:
+    get:
+      tags: [Заказы]
+      summary: Сводка для производства
+      description: Общее количество по каждому товару за день или период. Без параметров — за сегодня.
+      operationId: getSummary
+      parameters:
+        - { name: date, in: query, description: 'Сводка за одну дату', schema: { type: string, format: date } }
+        - { name: from, in: query, description: 'Начало периода', schema: { type: string, format: date } }
+        - { name: to, in: query, description: 'Конец периода, не раньше from', schema: { type: string, format: date } }
+        - { name: company_id, in: query, description: 'Только по одной компании (ID в CRM)', schema: { type: integer } }
+      responses:
+        '200':
+          description: Сводка
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      from: { type: string, format: date, example: '2026-12-01' }
+                      to: { type: string, format: date, example: '2026-12-01' }
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            item_code: { type: string, example: '00000101' }
+                            name_ru: { type: string, example: Лепёшка }
+                            name_uz: { type: string, example: Non }
+                            unit: { $ref: '#/components/schemas/ItemUnit' }
+                            quantity: { type: integer, example: 480 }
+                            locations: { type: integer, description: 'Сколько локаций заказали товар', example: 7 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /1c/items:
+    post:
+      tags: [1С]
+      summary: Загрузка товаров из 1С
+      description: |
+        Товар ищется по `code`: новый создаётся, существующий обновляется.
+
+        - `name` записывается как русское название. Узбекское название у нового товара копируется из `name`,
+          затем его переводят в CRM, и 1С его больше не меняет.
+        - Пустые `full_name` или `retail_price` очищают значение в CRM.
+        - Единица, шаг заказа, категория, фото и активность задаются только в CRM.
+        - Запрос сохраняется целиком или не сохраняется вовсе.
+      operationId: importItems
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 1000
+                  items: { $ref: '#/components/schemas/ItemInput' }
+            example:
+              items:
+                - { code: '00000101', name: Лепёшка, full_name: 'Лепёшка замороженная 200 г', retail_price: 2500 }
+                - { code: '00000102', name: Булочка, full_name: '', retail_price: null }
+      responses:
+        '200': { $ref: '#/components/responses/ImportResult' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /1c/companies:
+    post:
+      tags: [1С]
+      summary: Загрузка компаний из 1С
+      description: |
+        Компания ищется по `code`: новая создаётся, существующая обновляется.
+
+        - Если в CRM уже есть компания без кода с точно таким же `name`, она связывается с этим кодом.
+        - `name` должно быть уникальным: если оно занято другой компанией, запрос отклоняется с кодом 422.
+        - Пустые `full_name`, `inn` или `contact` очищают значение в CRM.
+        - Локации, сотрудники, цены и активность задаются только в CRM.
+        - Запрос сохраняется целиком или не сохраняется вовсе.
+      operationId: importCompanies
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [companies]
+              properties:
+                companies:
+                  type: array
+                  minItems: 1
+                  maxItems: 1000
+                  items: { $ref: '#/components/schemas/CompanyInput' }
+            example:
+              companies:
+                - { code: 1045, name: Burger House, full_name: 'ООО «Burger House»', inn: '301234567', contact: '+998 90 123 45 67, Али' }
+                - { code: 1046, name: Pizza Mia, full_name: '', inn: '', contact: '' }
+      responses:
+        '200': { $ref: '#/components/responses/ImportResult' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /1c/orders/{uuid}:
+    post:
+      tags: [1С]
+      summary: Ответ 1С по заказу
+      description: |
+        1С сообщает номер своего документа и при необходимости присылает строки заказа так, как они записаны в 1С.
+
+        - Если `lines` не передавать, строки заказа не меняются.
+        - Строки, которых нет в переданном списке `lines`, отключаются (не удаляются).
+        - Повторный запрос с теми же данными ничего не меняет.
+        - На черновик (draft) ответить нельзя — код 422.
+      operationId: answerOrder
+      parameters:
+        - name: uuid
+          in: path
+          required: true
+          description: Поле `uuid` заказа из списка заказов
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [one_c_number]
+              properties:
+                one_c_number: { type: string, maxLength: 50, description: 'Номер документа в 1С' }
+                lines:
+                  type: array
+                  maxItems: 500
+                  nullable: true
+                  items: { $ref: '#/components/schemas/OrderLineInput' }
+            example:
+              one_c_number: НФ-000777
+              lines:
+                - { item_code: '00000101', quantity: 50, price: 2500, is_active: true, comment: null }
+      responses:
+        '200':
+          description: Заказ после изменений
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Order' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: 'Токен из CRM (Настройки → 1С и API). Заголовок: `Authorization: Bearer <токен>`.'
+  responses:
+    ImportResult:
+      description: Сколько записей создано и обновлено
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: object
+                properties:
+                  created: { type: integer, example: 1 }
+                  updated: { type: integer, example: 1 }
+    Unauthenticated:
+      description: Токен не передан, указан неверно или отозван
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { message: Unauthenticated. }
+    NotFound:
+      description: Заказ с таким uuid не найден
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TooManyRequests:
+      description: Слишком много запросов, повторите через минуту
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { message: Too Many Attempts. }
+    ValidationError:
+      description: Данные не прошли проверку, ничего не сохранено
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: { type: string }
+              errors:
+                type: object
+                additionalProperties:
+                  type: array
+                  items: { type: string }
+          example:
+            message: The items.0.name field is required.
+            errors:
+              items.0.name: [The items.0.name field is required.]
+  schemas:
+    Error:
+      type: object
+      properties:
+        message: { type: string }
+    OrderStatus:
+      type: string
+      enum: [draft, completed, accepted, done, sent, delivered]
+    ItemUnit:
+      type: string
+      enum: [pcs, pack]
+    ItemInput:
+      type: object
+      required: [code, name]
+      properties:
+        code:
+          type: string
+          maxLength: 50
+          description: Код товара в 1С. Можно передать числом; ведущие нули сохраняются, если передать строкой.
+        name: { type: string, maxLength: 255, description: 'Наименование (русское название)' }
+        full_name: { type: string, maxLength: 255, nullable: true, description: 'Полное наименование, может быть пустым' }
+        retail_price: { type: number, minimum: 0, nullable: true, description: 'Розничная цена, может быть пустой' }
+    CompanyInput:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: integer, minimum: 1, description: 'Код контрагента в 1С' }
+        name: { type: string, maxLength: 255, description: 'Наименование, уникальное среди компаний' }
+        full_name: { type: string, maxLength: 255, nullable: true, description: 'Полное наименование, может быть пустым' }
+        inn: { type: string, maxLength: 20, nullable: true, description: 'ИНН, может быть пустым' }
+        contact: { type: string, maxLength: 255, nullable: true, description: 'Контакт одной строкой, может быть пустым' }
+    OrderLineInput:
+      type: object
+      required: [item_code, quantity]
+      properties:
+        item_code: { type: string, description: 'Код товара в 1С; товар должен существовать в CRM' }
+        quantity: { type: integer, minimum: 1, maximum: 100000 }
+        price: { type: number, minimum: 0, nullable: true, description: 'Цена за единицу; если не передавать, цена строки не меняется' }
+        is_active: { type: boolean, nullable: true, default: true, description: 'false — строка отменена' }
+        comment: { type: string, maxLength: 500, nullable: true }
+    Order:
+      type: object
+      properties:
+        id: { type: integer, example: 1254 }
+        uuid: { type: string, format: uuid, example: 0193a1b2-7c3d-7e4f-8a5b-6c7d8e9f0a1b }
+        one_c_number: { type: string, nullable: true, description: 'Номер документа 1С', example: НФ-000777 }
+        preview_url: { type: string, description: 'Ссылка на просмотр заказа' }
+        date: { type: string, format: date, description: 'Дата, на которую сделан заказ', example: '2026-12-01' }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        company:
+          type: object
+          properties:
+            id: { type: integer, description: 'ID компании в CRM', example: 3 }
+            code: { type: integer, nullable: true, description: 'Код контрагента в 1С', example: 1045 }
+            name: { type: string, example: Burger House }
+            inn: { type: string, nullable: true, example: '301234567' }
+        location:
+          type: object
+          properties:
+            id: { type: integer, example: 12 }
+            name: { type: string, example: Chilonzor }
+        completed_at: { type: string, format: date-time, nullable: true }
+        delivered_at: { type: string, format: date-time, nullable: true }
+        admin_notified_at: { type: string, format: date-time, nullable: true }
+        synced_1c_at: { type: string, format: date-time, nullable: true, description: 'Когда 1С впервые ответила по заказу' }
+        updated_at: { type: string, format: date-time }
+        lines:
+          type: array
+          items:
+            type: object
+            properties:
+              item_code: { type: string, description: 'Код товара в 1С', example: '00000101' }
+              name_ru: { type: string, example: Лепёшка }
+              name_uz: { type: string, example: Non }
+              unit: { $ref: '#/components/schemas/ItemUnit' }
+              quantity: { type: integer, example: 60 }
+              is_active: { type: boolean, example: true }
+              comment: { type: string, nullable: true }
+              price: { type: number, nullable: true, example: 2500 }
+              total: { type: number, nullable: true, example: 150000 }
