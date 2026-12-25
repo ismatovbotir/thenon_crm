@@ -48,6 +48,20 @@ class CatalogCacheTest extends TestCase
         $this->assertEquals(1000, $items->first()->pivot->price);
     }
 
+    public function test_catalog_is_restored_from_a_store_that_serializes_values(): void
+    {
+        config(['cache.default' => 'database']);
+
+        $fresh = $this->cache->forCompany($this->company);
+        $cached = $this->cache->forCompany($this->company);
+
+        $this->assertCount(1, $cached);
+        $this->assertInstanceOf(Item::class, $cached->first());
+        $this->assertTrue($cached->first()->is($this->item));
+        $this->assertSame($fresh->toArray(), $cached->toArray());
+        $this->assertEquals(1000, $cached->first()->pivot->price);
+    }
+
     public function test_editing_a_product_refreshes_the_cache(): void
     {
         $this->cache->forCompany($this->company);

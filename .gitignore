@@ -22,3 +22,8 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Claude Code files stay on the developer machine
+/.claude
+/CLAUDE.md
+/.mcp.json

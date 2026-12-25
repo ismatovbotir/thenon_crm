@@ -27,12 +27,34 @@ class CatalogCache
     public function forCompany(Company $company): Collection
     {
         $locale = app()->getLocale();
-        $key = sprintf('catalog.%s.%d.%s', $this->version(), $company->id, $locale);
+        $key = sprintf('catalog.rows.%s.%d.%s', $this->version(), $company->id, $locale);
 
-        return Cache::remember($key, now()->addHours(self::TTL_HOURS), fn (): Collection => $company->items()
+        $rows = Cache::remember($key, now()->addHours(self::TTL_HOURS), fn (): array => $company->items()
             ->where('items.is_active', true)
             ->orderBy('name_'.$locale)
-            ->get());
+            ->get()
+            ->map(fn (Item $item): array => [
+                'item' => $item->getAttributes(),
+                'pivot' => $item->pivot->getAttributes(),
+            ])
+            ->all());
+
+        return $this->toItems($company, $rows);
+    }
+
+    /**
+     * Rebuild the models from cached rows. Only plain arrays are cached, because
+     * `cache.serializable_classes` forbids restoring objects from the cache.
+     *
+     * @param  array<int, array{item: array<string, mixed>, pivot: array<string, mixed>}>  $rows
+     * @return Collection<int, Item>
+     */
+    private function toItems(Company $company, array $rows): Collection
+    {
+        $relation = $company->items();
+
+        return Item::hydrate(array_column($rows, 'item'))
+            ->each(fn (Item $item, int $index) => $item->setRelation('pivot', $relation->newExistingPivot($rows[$index]['pivot'])));
     }
 
     /**
